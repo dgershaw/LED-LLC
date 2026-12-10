@@ -41,7 +41,7 @@
       features: [
         "SuperFLEX: switch between 3 wattages and 3 color temperatures on the bar.",
         "Standard models (WC) set 3500K, 4000K or 5000K. Warm models (WC2) set 2700K, 3000K or 3500K.",
-        "Link 33 four-foot bars at 120VAC or 40 at 277VAC from one power feed.",
+        "Link 30 four-foot bars at 120VAC or 40 at 277VAC from one power feed.",
         "Pass-through 0-10V dimming and auxiliary 12V output, so a whole run dims together.",
         "Simple Lighting Control (in-line microwave or PIR occupancy with daylight harvesting) or Silvair Bluetooth mesh network control. Optional sensors link right to the bars.",
         "Mounting clips with rare-earth magnets, plus T-bar, blade, suspended and 45° options. Suitable for dry and damp locations."
@@ -54,7 +54,7 @@
       cctSets: [{ code: "WC", label: "Standard", range: "3500–5000K", ccts: [3500, 4000, 5000], def: 4000 }, { code: "WC2", label: "Warm", range: "2700–3500K", ccts: [2700, 3000, 3500], def: 2700 }],
       ccts: [3500, 4000, 5000], cctRemoteOnly: [], cctDef: 4000,
       pn: (s, w, k, st) => `RP-LBI-G1-${s}F-${{ "2": 6, "3": 10, "4": 15 }[s]}W-${st && st.set === 1 ? "27K-WC2" : "40K-WC"}`,
-      link: "4 ft: 33 @ 120V · 40 @ 277V",
+      link: "4 ft: 30 @ 120V · 40 @ 277V",
       specs: [
         ["Efficacy", "Up to 146", "lm/W (light engine)"],
         ["Lumens", "696–3,653", "Across 2, 3 and 4 ft"],
