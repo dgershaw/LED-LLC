@@ -185,7 +185,7 @@
   }
 
   /** Fill a straight run with the fewest bars and the smallest unlit gap; nothing may be longer than the run. */
-  function fillRun(m, runIn) {
+  function fillRun(m, runIn, mix) {
     const lens = m.lens;
     const L4 = lens.includes(4) ? m.len[4] : null, L3 = lens.includes(3) ? m.len[3] : null, L2 = lens.includes(2) ? m.len[2] : null;
     let best = null;
@@ -195,11 +195,13 @@
         for (let c = 0; c <= (L2 ? 4 : 0); c++) {
           const n = a + b + c;
           if (!n) continue;
-          if (b && (a || c)) continue;   // a 3 ft bar next to 4 ft or 2 ft bars reads dimmer: use two 2 ft bars instead (Carly Taylor, 2026-11-10)
+          // By default a 3 ft bar may join 4 ft and 2 ft bars to light as much of the run as possible (Donny Allegretti,
+          // 2026-12-10). With mix off, a 3 ft bar never sits next to 4 ft or 2 ft bars (Carly Taylor, 2026-11-10).
+          if (!mix && b && (a || c)) continue;
           const len = a * (L4 || 0) + b * (L3 || 0) + c * (L2 || 0) + (n - 1) * SSC_IN;
           if (len > runIn + 0.01) continue;
           const gap = runIn - len;
-          const score = gap + n * 0.4;   // a few inches of extra light is worth less than an extra bar to stock
+          const score = gap + n * 1.5;   // an extra bar has to earn more than an inch or two of light
           if (!best || score < best.score - 1e-9) best = { a, b, c, n, len, gap, score };
         }
       }
@@ -252,6 +254,9 @@
   // What else takes up length in a run (David, 2026-11-06): the incoming power cable adds 1.6 in per the spec sheet, and
   // David keeps 3 in clear for it; a sensor tucked behind the bars at the end of a run on a 6 in jumper adds nothing.
   const FEED_IN = 3;
+  // A cove with corners keeps 6 in clear on every side for the corner linking cables and the incoming power cable (Donny
+  // Allegretti, 2026-12-10); a straight run keeps only the 3 in for its incoming cable.
+  const SIDE_IN = 6;
   // An in-line sensor or node sitting between two bars takes 4.7 in of the run (David, 2026-11-11; he will measure one to confirm).
   const SENSOR_IN = 4.7;
   const TUCK_IN = 6;   // the jumper cable to a sensor tucked behind the bars
@@ -260,12 +265,13 @@
    * Plan one run: fill each straight side with bars, leaving room for the power cables and any in-line sensors, and
    * work out where every feed, sensor, connector and cable goes. Positions are inches from the start of each side.
    */
-  function planRun(m, sideFts, volts, senLen, place, builtinSensors) {
+  function planRun(m, sideFts, volts, senLen, place, builtinSensors, mix) {
+    const shaped = sideFts.length > 1;
     const sidesIn = sideFts.map(ft => ft * 12);
     let reserve = sidesIn.map(() => 0);
     let out = null;
     for (let iter = 0; iter < 12; iter++) {
-      const sides = sidesIn.map((len, i) => { const f = fillRun(m, Math.max(0, len - reserve[i])); return { ft: sideFts[i], len, seq: f.seq, lit: f.lit }; });
+      const sides = sidesIn.map((len, i) => { const f = fillRun(m, Math.max(0, len - reserve[i]), mix); return { ft: sideFts[i], len, seq: f.seq, lit: f.lit }; });
       const seq = [], sideOf = [];
       sides.forEach((sd, i) => sd.seq.forEach(L => { seq.push(L); sideOf.push(i); }));
       const cornerAfter = new Set();
@@ -306,11 +312,13 @@
         k += sg.length;
         if (si < segs.length - 1) joins.push({ after: k - 1, kind: "break" });
       });
+      const used = need.slice();   // what the feeds and in-line sensors themselves take; the rest of a side's allowance is slack for the corner cables
+      if (shaped) need.forEach((v, i) => { need[i] = Math.max(v, SIDE_IN); });
       const fits = need.every((v, i) => v <= reserve[i] + 1e-9);
       if (fits || iter === 11) {
         // positions: spare length split between the two ends of each side
         sides.forEach((sd, i) => { sd.need = need[i]; sd.spare = Math.max(0, sd.len - sd.lit - need[i]); });
-        const cur = sides.map(sd => sd.spare / 2);
+        const cur = sides.map((sd, i) => sd.spare / 2 + (need[i] - used[i]) / 2);
         bars.forEach(b => {
           const i = b.side;
           const f = feeds.find(x => x.k === b.k); if (f) { f.x = cur[i]; cur[i] += FEED_IN; }
@@ -344,7 +352,7 @@
       id: "a" + Date.now().toString(36) + seq, name: "", job: "retrofit", app: "troffer", size: "2x4", qty: 10,
       lamps: null, lamp: null, runFt: 40, runs: 1, shape: "line", sideA: 16, sideB: 12, env: "dry", model: "auto", barLen: 4, barsPer: null, cct: null, level: "match",
       watt: null, pair: "RO", mount: "surface", aim: "flat", volts: 120, feed: "hardwire", lead65: 3, chain: false, gapIn: 24,
-      delamp: false, ctl: "none", sensor: "oc2", meshKind: "sensor", place: "tucked", emg: 0, emgKind: "remote", irwc: false, rgb: true
+      delamp: false, ctl: "none", sensor: "oc2", meshKind: "sensor", place: "tucked", mix3: true, emg: 0, emgKind: "remote", irwc: false, rgb: true
     }, over || {});
   }
 
@@ -577,7 +585,7 @@
       const shaped = a.shape && a.shape !== "line";
       const runIn = a.runFt * 12;
       const senLen = hasSensor && m.family !== "max";
-      const plan = planRun(m, sidesOf(a), volts, senLen, a.place, hasSensor && m.family === "max");
+      const plan = planRun(m, sidesOf(a), volts, senLen, a.place, hasSensor && m.family === "max", a.mix3 !== false);
       const sides = plan.sides, segs = plan.segs, zonesBySeg = plan.zones, cornerAfter = plan.cornerAfter, C = plan.counts;
       const fill = { seq: plan.seq, lit: plan.lit, gap: plan.spare };
       // the longest bars take the chosen level; shorter bars are set to the closest light per inch, so the run looks even
@@ -646,10 +654,11 @@
       layout = { kind: "run", seq: fill.seq, segs, zones: zonesBySeg, runIn, lit: fill.lit, gap: fill.gap, spare: plan.spare, reserved: plan.reserved,
         sensor: hasSensor, place: a.place, len: m.len, family: m.family, shape: a.shape || "line", closed: a.shape === "tray",
         sides: sides.map(sd => ({ ft: sd.ft, len: sd.len, seq: sd.seq, lit: sd.lit, need: sd.need, spare: sd.spare })), corners: [...cornerAfter],
-        bars: plan.bars, feeds: plan.feeds, sensors: plan.sensors, joins: plan.joins, feedIn: FEED_IN, sensorIn: SENSOR_IN };
+        bars: plan.bars, feeds: plan.feeds, sensors: plan.sensors, joins: plan.joins, feedIn: FEED_IN, sideIn: SIDE_IN, sensorIn: SENSOR_IN };
       // what the length is spent on, for the notes
       const spent = [];
-      spent.push(`${FEED_IN} in kept clear for ${feeds === 1 ? "the incoming power cable" : `each of the ${feeds} incoming power cables`}`);
+      if (shaped) spent.push(`${SIDE_IN} in kept clear on each side for the corner linking cables and the incoming power cable`);
+      else spent.push(`${FEED_IN} in kept clear for ${feeds === 1 ? "the incoming power cable" : `each of the ${feeds} incoming power cables`}`);
       if (C.inline) spent.push(`about ${SENSOR_IN} in for ${C.inline === 1 ? "the in-line sensor" : `each of the ${C.inline} in-line sensors`}`);
       const spare = plan.spare;
       const spareText = spare > 0.05 ? `, which leaves ${ftIn(spare)} to spare${shaped ? " over the sides" : " (split it between the two ends)"}` : ", using the full length";
@@ -973,7 +982,7 @@
     return a;
   }
 
-  const api = { SHAPE_NAME, sidesOf, planRun, FEED_IN, SENSOR_IN, TUCK_IN, MODELS, MODEL_ORDER, PAIRS, LAMPS, SHAPES, LEVELS, ACC, GROUPS, LINK_LENGTHS, SENSOR_CAPACITY,
+  const api = { SHAPE_NAME, sidesOf, planRun, FEED_IN, SIDE_IN, SENSOR_IN, TUCK_IN, MODELS, MODEL_ORDER, PAIRS, LAMPS, SHAPES, LEVELS, ACC, GROUPS, LINK_LENGTHS, SENSOR_CAPACITY,
     newArea, recommend, modelFor, normalize, areaBom, projectBom, orderText, orderParts, fillRun, splitFeeds, feedLimit, parse, ftIn, fmt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LBIPB = api;

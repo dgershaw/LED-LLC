@@ -11,7 +11,7 @@
   const fmt = E.fmt;
   const KEY = "lbi-project-builder-v1";
   const EMAIL = "sales@led-llc.com";
-  const EXACT_NOTE = "Run lengths are taken as exact: each run is filled to light as much of its length as possible without going over, with 3 in kept clear for every incoming power cable.";
+  const EXACT_NOTE = "Run lengths are taken as exact: each run is filled to light as much of its length as possible without going over, with 3 in kept clear for every incoming power cable, or 6 in on each side of a cove with corners.";
 
   const EXAMPLES = [
     "For example, in my project I have quantity 20 of 2 x 4 troffer fixtures in the ceiling. In each fixture, I am replacing three T8 fluorescent lamps. I want a Mesh Bluetooth control to control the whole space.",
@@ -149,6 +149,7 @@
       const def = r.layout ? r.layout.bars : null;
       adv.push(q("Bars in each fixture", num("barsPer", a.barsPer || def, 1, 16, "bars"), a.barsPer ? `<button type="button" class="pb-link" data-k="barsPer" data-v="">Back to the recommended ${h(String(def))}</button>` : "Recommended from the lamps. Change it if you want more or fewer bars."));
     }
+    if (isRun && m.lens.includes(3) && m.lens.includes(4)) adv.push(q("Bar lengths in a run", seg("mix3", [[true, "Light the most length", "Mixes 4 ft, 3 ft and 2 ft bars"], [false, "4 ft and 2 ft bars only", "No 3 ft bar beside the others"]], a.mix3 !== false), "A 3 ft bar often fills a gap that 2 ft bars cannot."));
     if (m.color) adv.push(q("Colors on each bar", seg("pair", Object.entries(E.PAIRS).map(([k, p]) => [k, p.name]), a.pair), "Each bar carries two colors on a switch."));
     else adv.push(q("Color temperature", seg("cct", m.ccts.map(k => [k, `${k}K`]), a.cct || m.cctDef, "flow"), m.id === "g1" ? "2700K and 3000K use the warm model (WC2)." : null));
     if (!m.color) {
@@ -307,7 +308,7 @@
     const shaped = L.shape && L.shape !== "line";
     const parts = [`<span class="len">${shaped ? `${E.ftIn(L.sides[0].len)} × ${E.ftIn(L.sides[1].len)}` : `${E.ftIn(L.runIn)} run`}, ${E.ftIn(L.lit)} lit${L.spare > 0.05 ? `, ${E.ftIn(L.spare)} to spare` : ""}</span>`,
       `<span><i class="k bar"></i>bars (${[4, 3, 2].map(len => [len, L.seq.filter(x => x === len).length]).filter(x => x[1]).map(([len, n]) => `${n} × ${len} ft`).join(", ")})</span>`,
-      `<span><i class="k feed"></i>power feed, ${L.feedIn} in kept clear for the cable</span>`, `<span><i class="k ssc${shaped ? " dot" : ""}"></i>seamless connector</span>`];
+      `<span><i class="k feed"></i>power feed, ${shaped ? `${L.sideIn} in kept clear on each side for the cables` : `${L.feedIn} in kept clear for the cable`}</span>`, `<span><i class="k ssc${shaped ? " dot" : ""}"></i>seamless connector</span>`];
     if (shaped && L.corners.length) parts.push(`<span><i class="k lc"></i>12 in linking cable at a corner</span>`);
     if (L.sensor && L.family !== "max") {
       if (L.sensors.some(x => x.tucked)) parts.push(`<span><i class="k sensor"></i>sensor, tucked behind the bars on a 6 in jumper</span>`);
