@@ -185,14 +185,15 @@
   }
 
   /** Fill a straight run with the fewest bars and the smallest unlit gap; nothing may be longer than the run. */
+  const GAP_CAP_IN = 4;   // most unused length a run or side should be left with, on top of the cable allowances
   function fillRun(m, runIn, mix) {
     const lens = m.lens;
     const L4 = lens.includes(4) ? m.len[4] : null, L3 = lens.includes(3) ? m.len[3] : null, L2 = lens.includes(2) ? m.len[2] : null;
     let best = null;
     const max4 = L4 ? Math.floor(runIn / L4) : 0;
-    for (let a = max4; a >= Math.max(0, max4 - 3); a--) {
+    for (let a = max4; a >= Math.max(0, max4 - 4); a--) {
       for (let b = 0; b <= (L3 ? 4 : 0); b++) {
-        for (let c = 0; c <= (L2 ? 4 : 0); c++) {
+        for (let c = 0; c <= (L2 ? 6 : 0); c++) {
           const n = a + b + c;
           if (!n) continue;
           // By default a 3 ft bar may join 4 ft and 2 ft bars to light as much of the run as possible (Donny Allegretti,
@@ -202,7 +203,11 @@
           if (len > runIn + 0.01) continue;
           const gap = runIn - len;
           const score = gap + n * 1.5;   // an extra bar has to earn more than an inch or two of light
-          if (!best || score < best.score - 1e-9) best = { a, b, c, n, len, gap, score };
+          // Unused length is capped (Donny Allegretti, 2026-12-10): a fill within GAP_CAP_IN always beats one outside it,
+          // and when none gets inside, the tightest fill wins. Within the cap, fewer bars win.
+          const ok = gap <= GAP_CAP_IN + 1e-9;
+          const better = !best || (ok !== best.ok ? ok : ok ? score < best.score - 1e-9 : (gap < best.gap - 1e-9 || (Math.abs(gap - best.gap) < 1e-9 && n < best.n)));
+          if (better) best = { a, b, c, n, len, gap, score, ok };
         }
       }
     }
